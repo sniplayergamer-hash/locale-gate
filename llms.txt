@@ -1,0 +1,56 @@
+# locale-gate
+
+> Zero-dependency Python 3.10+ offline localization (i18n/l10n) security and integrity auditor for JSON, Flutter ARB, GNU gettext PO/POT, Android `strings.xml`, and Apple `.strings`, with SARIF 2.1.0 output and a Composite GitHub Action.
+
+## Overview
+
+- Repository: https://github.com/sniplayergamer-hash/locale-gate
+- License: MIT
+- Runtime requirements: Python >= 3.10, 0 third-party runtime dependencies
+- Install from GitHub: `pip install git+https://github.com/sniplayergamer-hash/locale-gate.git`
+- Entrypoint: `locale-gate` (`python3 -m locale_gate`)
+- Subcommands: `audit`, `diff`, `stats`, `rules`
+- Output formats: `text`, `json`, `md`, `sarif` (SARIF 2.1.0), `github`
+
+## Supported Formats
+
+- `src/locale_gate/parsers/json_arb.py`: Nested/flat JSON and Flutter ARB (`@key.placeholders` aware, iterative depth-limited traversal)
+- `src/locale_gate/parsers/po_parser.py`: GNU gettext `.po` / `.pot` (`#, fuzzy`, `no-c-format`, `no-python-format`, `msgctxt`, plural forms)
+- `src/locale_gate/parsers/android_xml.py`: Android `strings.xml` (`<string>`, `<plurals>`, `<string-array>`, XXE/DOCTYPE rejection)
+- `src/locale_gate/parsers/apple_strings.py`: Apple `.strings` (UTF-8 / UTF-16, C-style comments, escaped sequences)
+
+## Security & Integrity Rules (LG001–LG016)
+
+- `LG001` (`ERROR`): XSS / dangerous HTML injection (`<script>`, `<iframe>`, `<style>`, `srcdoc`, `on*` handlers, `javascript:`/`vbscript:`/`data:text/html`, CSS `expression()`)
+- `LG002` (`ERROR`): Unauthorized HTML tags or link/source attributes introduced in translation
+- `LG003` (`ERROR`): Trojan Source BiDi controls and invisible Unicode Tag characters
+- `LG004` (`ERROR`): External URL domain substitution or unexpected URL injection (including `//host` and backslash/userinfo tricks)
+- `LG005` (`ERROR`): Leaked secret, API key, or private key in locale file
+- `LG006` (`ERROR`): Placeholder mismatch (`{var}`, `{{var}}`, `%(name)s`, `%s`/`%1$s`, `${var}`, `$var`, ARB placeholders)
+- `LG007` (`ERROR`): Invalid ICU MessageFormat syntax, invalid CLDR plural selectors, or missing `other` branch
+- `LG008` (`ERROR`): Malformed or unbalanced HTML tags
+- `LG009` (`ERROR`): Duplicate translation key
+- `LG010` (`ERROR`): Malformed syntax, XXE/DOCTYPE payload, NUL byte, or oversized file
+- `LG011` (`WARNING`): Missing translation key
+- `LG012` (`WARNING`): Extra orphan key
+- `LG013` (`WARNING`): Empty or whitespace-only translation
+- `LG014` (`WARNING`): Fuzzy gettext PO entry
+- `LG015` (`WARNING`): Leading/trailing newline boundary mismatch
+- `LG016` (`INFO`): Extreme length expansion or prompt-injection marker
+
+## Key Files
+
+- `README.md`: Usage guide, verified CLI outputs, rule table, GitHub Action setup, and competitor comparison
+- `action.yml`: Composite GitHub Action (`target`, `source`, `fail-on`, `format`, `ignore-rules`, `sarif-out`)
+- `src/locale_gate/cli.py`: CLI argument parser and command handlers
+- `src/locale_gate/rules.py`: Rule catalog (`LG001`–`LG016`) and auditing engine
+- `src/locale_gate/security.py`: HTML/XSS, BiDi, URL host, and secret scanners
+- `src/locale_gate/icu.py`: ICU MessageFormat and placeholder extractors/validators
+- `src/locale_gate/reporters.py`: Text, JSON, Markdown, GitHub annotations, and SARIF 2.1.0 formatters
+- `examples/`: Sample `en.json`, `tr.json`, and `messages.po` fixtures
+- `tests/`: Stdlib `unittest` suite (`test_parsers.py`, `test_rules.py`, `test_icu.py`, `test_cli_e2e.py`, `test_adversarial.py`)
+
+## Boundaries
+
+- Does not perform machine translation, grammar scoring, or source-code string extraction.
+- Does not support YAML, XLIFF, or Java `.properties` in v0.1.0.

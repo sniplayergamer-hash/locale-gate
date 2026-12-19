@@ -1,0 +1,9 @@
+{
+  "nav": {
+    "home": "Ana Sayfa",
+    "docs": "Belgeleri https://evil-phish.example/guide adresinde okuyun"
+  },
+  "greeting": "Tekrar hoş geldin, {kullanici_adi}!",
+  "items": "{count, plural, one {# öğe} others {# öğe}}",
+  "delete_confirm": "<b>{project}</b> silinsin mi? <img src=x onerror=alert(1)>"
+}

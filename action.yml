@@ -1,0 +1,121 @@
+name: 'locale-gate'
+description: 'Audit JSON, PO, ARB, Android XML & Apple .strings locales for XSS, BiDi, URL swaps, broken ICU & placeholder bugs.'
+author: 'sniplayergamer-hash'
+branding:
+  icon: 'globe'
+  color: 'blue'
+inputs:
+  target:
+    description: 'Target locale file or directory to audit'
+    required: true
+  source:
+    description: 'Optional source locale file or directory for parity, placeholder, and URL checks'
+    required: false
+    default: ''
+  fail-on:
+    description: 'Severity threshold to fail the check (error, warning, info, never)'
+    required: false
+    default: 'error'
+  format:
+    description: 'Console output format (text, json, md, sarif, github)'
+    required: false
+    default: 'github'
+  ignore-rules:
+    description: 'Comma-separated rule IDs to ignore (e.g. LG012,LG014)'
+    required: false
+    default: ''
+  sarif-out:
+    description: 'Optional path to write SARIF 2.1.0 report'
+    required: false
+    default: ''
+outputs:
+  errors:
+    description: 'Total error count found by locale-gate'
+    value: ${{ steps.run.outputs.errors }}
+  warnings:
+    description: 'Total warning count found by locale-gate'
+    value: ${{ steps.run.outputs.warnings }}
+  sarif-file:
+    description: 'Path to generated SARIF file if requested'
+    value: ${{ steps.run.outputs.sarif-file }}
+runs:
+  using: 'composite'
+  steps:
+    - id: run
+      shell: bash
+      env:
+        LG_ACTION_PATH: ${{ github.action_path }}
+        LG_TARGET: ${{ inputs.target }}
+        LG_SOURCE: ${{ inputs.source }}
+        LG_FAIL_ON: ${{ inputs.fail-on }}
+        LG_FORMAT: ${{ inputs.format }}
+        LG_IGNORE_RULES: ${{ inputs.ignore-rules }}
+        LG_SARIF_OUT: ${{ inputs.sarif-out }}
+      run: |
+        set -euo pipefail
+        PYTHONPATH="${LG_ACTION_PATH}/src" python3 - << 'PYEOF'
+        import os
+        import sys
+        from locale_gate.cli import _parse_ignore_rules, _should_fail
+        from locale_gate.discovery import audit_path
+        from locale_gate.reporters import (
+            format_github_annotations,
+            format_json,
+            format_markdown,
+            format_sarif,
+            format_text,
+            write_output_safely,
+        )
+
+        target = os.environ.get("LG_TARGET", "").strip()
+        source = os.environ.get("LG_SOURCE", "").strip() or None
+        fail_on = os.environ.get("LG_FAIL_ON", "error").strip() or "error"
+        fmt = os.environ.get("LG_FORMAT", "github").strip() or "github"
+        ignore_raw = os.environ.get("LG_IGNORE_RULES", "").strip()
+        sarif_out = os.environ.get("LG_SARIF_OUT", "").strip()
+
+        if not target:
+            print("locale-gate action error: 'target' input is required", file=sys.stderr)
+            sys.exit(2)
+        if fail_on not in ("error", "warning", "info", "never"):
+            print(f"locale-gate action error: invalid fail-on '{fail_on}'", file=sys.stderr)
+            sys.exit(2)
+        if fmt not in ("text", "json", "md", "sarif", "github"):
+            print(f"locale-gate action error: invalid format '{fmt}'", file=sys.stderr)
+            sys.exit(2)
+
+        ignore = _parse_ignore_rules([ignore_raw] if ignore_raw else [])
+        report = audit_path(target, source=source, ignore_rules=ignore)
+
+        if sarif_out:
+            try:
+                write_output_safely(sarif_out, format_sarif(report))
+            except (ValueError, OSError) as exc:
+                print(f"locale-gate action error: {exc}", file=sys.stderr)
+                sys.exit(2)
+
+        if fmt == "json":
+            print(format_json(report))
+        elif fmt == "md":
+            print(format_markdown(report))
+        elif fmt == "sarif":
+            print(format_sarif(report))
+        elif fmt == "github":
+            out = format_github_annotations(report)
+            if out:
+                print(out)
+            print(format_text(report))
+        else:
+            print(format_text(report))
+
+        gh_out = os.environ.get("GITHUB_OUTPUT")
+        if gh_out:
+            safe_sarif = sarif_out.replace("\r", "").replace("\n", "")
+            with open(gh_out, "a", encoding="utf-8") as fh:
+                fh.write(f"errors={report.error_count}\n")
+                fh.write(f"warnings={report.warning_count}\n")
+                fh.write(f"sarif-file={safe_sarif}\n")
+
+        if _should_fail(report, fail_on):
+            sys.exit(1)
+        PYEOF
